@@ -26,6 +26,16 @@ https://github.com/usememos/memos/blob/00fcd170281a75fc0e95ec4f2f54f43d32fe81bd/
 
 *Vad gör varje jobb? Vad händer med resten om ett jobb misslyckas?
 
+Backend Tests: Workflowet består av två jobb. static-check kontrollerar att Go-beroendena är korrekt deklarerade, identifierar möjliga kodändringar och kör golangci-lint för att hitta potentiella problem i koden.
+Jobbet tests kör backendtester uppdelade i fyra grupper: store, server, internal och other. Dessa jobb körs separat med en matrix-strategi, vilket gör att flera testgrupper kan köras parallellt. 
+Inställningen *fail-fast: false* gör att övriga testgrupper fortsätter även om en av dem misslyckas. 
+Jobben static-check och tests är oberoende av varandra och kan köras parallellt. Om ett jobb misslyckas hindrar inte det de andra från att slutföras, men hela workflowet får statusen misslyckad. 
+
+Frontend Tests: Workflowet består av två oberoende jobb: lint och build. Jobbet lint kör pnpm lint för att kontrollera kodkvaliteten och pnpm test för att köra frontendens automatiserade tester.
+Jobbet build kör pnpm build för att kontrollera att frontend-applikationen kan byggas utan fel.
+Eftersom jobben saknar beorenden till varandra kan de köras parallellt. Om ett jobb misslyckas hindrar inte det de andra från att köras färdigt, men workflowet markeras som misslyckat om något av jobben misslyckas.
+
+Release: 8 jobb...
 
 *Vilka tester och kontroller körs och vad skyddar de mot?
 
