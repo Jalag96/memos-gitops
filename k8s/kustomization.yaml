@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - route.yaml
+images:
+  - name: ghcr.io/usememos/memos
+    newTag: 26.11.2
+configMapGenerator:
+  - name: app-config
+    literals:
+      - TZ=Europe/Stockholm
