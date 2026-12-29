@@ -162,15 +162,75 @@ Om däremot go.mod eller go.sum ändras så måste beroendena laddas ned på nyt
 
 *Vilken användare startar processen som? Vad innebär det i OKD, där varje podd får ett slumpmässigt UID?
 
+I dockerfilen anges USER som root (rad 44), det innebär att containerns entrypoint initialt startas som root.
+Entrypoint-scriptet hanterar sedan behörigheterna och byter till en icke-root-användare med UID och GID 10001 som standard. Detta sker med su-exec.
 
+Det finns dock en viktig skillnad i OKD. Där tilldelas containrar ofta ett slumpmässigt UID genom dess säkerhetspolicy. 
+Det kan skapa problem eftersom Dockerfilen förutsätter att den kan starta som root och ändra ägarskapet på datakatalogen. Om OKD startar containern med ett slumpmässigt UID körs inte root-
+delen av entrypoint-scriptet. 
+Då måste kataloger och volymer redan ha rätt behörigheter för att den slumpmässiga användaren ska kunna skriva data.
+Det är därför viktigt att containerimagen är anpassad för att fungera med godtyckliga UID:n, exempelvis genom lämpliga gruppbehörigheter och skrivbehörigheter till datakatalogen.
 
 **1.4: Var slutar CI och var börjar CD?**
+
 *Vad är skillnaden mellan CI, continuous delivery och continuous deployment?
+
+**Continuous Integration(CI)**: innebär att utvecklare regelbundet integrerar sin kod i ett gemensamt repository. När kod pushas eller en pull request skapas körs automatiska kontroller och tester för att upptäcka fel tidigt.
+
+**Continuous Delivery**: innebär att koden efter godkända tester automatiskt byggs och paketeras så att den är redo att driftsättas. Själva driftsättningen kräver dock fortfarande ett manuellt godkännande eller en manuell åtgärd.
+
+**Continuous Deployment**: innebär att varje ändring som klarar alla automatiska kontroller även driftsätts automatiskt till produktionsmiljön utan manuellt godkännande.
+
 *Vilka delar av detta finns i projektet i dag och vad saknas?
+
+Memos har redan en omfattande Ci-process genom GitHub Actions.
+Exempel på vad som finns:
+- Automatiska backend- och frontendtester.
+- Linting och statisk kodanalys.
+- Byggande av frontend och backend.
+- Tester för installation och databasmigreringar.
+- Byggande och publicering av containerimages till Docker Hub och GitHub Container Registry.
+- Versionshantering av releaser.
+
+Detta innebär att projektet har både CI och delar av Continues Delivery. En färdig containerimage publiceras och blir tillgänglig för användning.
+Det som saknas i den befintliga GitHub Actions-processen är automatisk driftsättning till ett kubernetes- eller OKD-kluster. 
+I mitt projekt kompletteras detta med GitOps. ArgoCD övervakar mitt GitOps-repo och synkroniserar Kubernetes-manifesten med klustret. På så sätt hanteras driftsättningen separat från GitHub Actions.
+
 *Varför ska projektets GitHub Actions inte ha inloggningsuppgifter till ditt kluster?
+
+GitHub Actions behöver inte direkt åtkomst till klustret eftersom ArgoCD sköter driftsättningen-
+Detta är en säkerhetsfördel eftersom klustrets inloggningsuppgifter inte behöver lagras som GitHub Secrets eller exponeras för CI-processen.
+Om GitHub Actions skulle få tillgång till klustret skulle en komprometterad workflow eller en läckt hemlighet kunna ge angripare möjligheten att ändra eller ta bort resurser i klustret. 
+Med GitOps får ArgoCD i stället ansvara för kommunikationen med klustret. GitHub Actions behöver bara bygga och publicera applikationen samt uppdatera GitOps-konfigurationen när det behövs.
+Detta ger en tydligare ansvarsfördelning och minskar mängden behörigheter som GitHub Actions behöver.
 
 **1.5: Granska och föreslå förbättringar**
 *Föreslå två förbättringar av projektets CI. Beskriv för varje förslag problemet, lösningen och vad den kostar, till exempel i byggtid eller underhåll. Har du valt Quizz ger du fyra förslag och skriver dessutom ett av dem som färdig YAML.
+
+Förslag 1 – Automatiserad säkerhetskontroll av beroenden
+
+Problem:
+Memos använder många externa beroenden i både Go och frontend. Om ett beroende innehåller en känd säkerhetsbrist kan det påverka applikationen utan att det upptäcks av vanliga tester eller linting.
+
+Lösning:
+Lägga till automatiserad sårbarhetsskanning i GitHub Actions, exempelvis med govulncheck för Go och pnpm audit för frontend. Kontrollerna kan köras vid pull requests och vid uppdateringar av beroenden.
+På så sätt upptäcks kända säkerhetsproblem innan ändringar slås ihop med huvudgrenen.
+
+Kostnad:
+Det innebär något längre byggtid eftersom ytterligare kontroller behöver köras. Det tillkommer även ett visst underhåll eftersom verktygen behöver uppdateras och rapporterade sårbarheter behöver granskas.
+
+Förslag 2 – Säkerhetsskanning av containerimages
+
+Problem:
+Memos bygger och publicerar containerimages till Docker Hub och GitHub Container Registry. Även om applikationens kodtester lyckas kan den färdiga imagen innehålla sårbara systempaket eller bibliotek.
+
+Lösning:
+Lägga till en automatisk säkerhetsskanning av den färdigbyggda containerimagen, exempelvis med Trivy. Skanningen kan kontrollera både operativsystemets paket och applikationens beroenden efter kända sårbarheter.
+Om allvarliga sårbarheter hittas kan publiceringen stoppas tills problemet har åtgärdats.
+
+Kostnad:
+Skanningen innebär extra byggtid och kan göra releaseprocessen något långsammare. Det krävs även underhåll av verktyget och hantering av falska positiva resultat. Vissa sårbarheter kan dessutom sakna tillgängliga uppdateringar, vilket kräver manuell bedömning.
+
 
 **DEL 2**
 
