@@ -52,17 +52,117 @@ Jobbens beroenden styrs av needs. Om ett jobb misslyckas hoppas normalt de jobb 
 
 *Vilka tester och kontroller körs och vad skyddar de mot?
 
+**Backend – backend-tests.yml**
+
+Rad 32–35: go mod tidy kontrollerar att Go-modulerna är korrekt uppdaterade.
+
+Rad 37–38: go fix -diff ./... kontrollerar möjliga kodförbättringar.
+
+Rad 40–43: golangci-lint utför statisk kodanalys.
+
+Rad 62–66: Store tests testar datalagringen.
+
+Rad 67–71: Server tests testar serverfunktionaliteten.
+
+Rad 72–74: Internal tests testar intern kod.
+
+Rad 75–79: Other tests testar övriga delar av backend.
+
+**Frontend – frontend-tests.yml**
+
+Rad 29–31: pnpm lint kontrollerar frontend-koden.
+
+Rad 33–35: pnpm test kör frontendens unit tests.
+
+Rad 47–49: pnpm build kontrollerar att frontend kan byggas.
+
+Rad 65–66: Servern byggs inför offline-testerna.
+
+Rad 68–70: Playwright installeras för att kunna köra webbläsartester.
+
+Rad 72–74: pnpm test:offline kör offline-baserade tester.
+
+**Installation och uppgradering – upgrade-smoke.yml**
+
+Rad 73–75: Tester för versionshantering och installation.
+
+Rad 78–84: Tester för databasmigreringar och uppgraderingar.
+
+Rad 99–100: Release smoke test kontrollerar releasefunktionaliteten.
+
+Rad 106–110: Entrypoint-tester kontrollerar containerns startskript.
+
+Dessa tester och kontroller hjälper till att upptäcka fel i både backend, frontend, databas och installation innan en ny version släpps.
 
 *Vilka behörigheter (permissions:) och hemligheter (secrets) används och till vad?
 
+GitHub Actions använder behörigheter för att begränsa vad respektive jobb får göra.
+I release.yml anges grundbehörigheten contents: read på rad 15–16.
+
+Vissa jobb behöver ytterligare behörigheter:
+release får contents: write på rad 203–204 för att kunna publicera en GitHub Release.
+build-push får packages: write på rad 235–237 för att kunna publicera containerimages.
+merge-images får också packages: write på rad 307–309.
+För autentisering mot Docker Hub används GitHub Secrets:
+DOCKER_HUB_USERNAME
+DOCKER_HUB_TOKEN
+Dessa används på rad 261–265 och 324–328.
+
+För GitHub Container Registry används github.actor och github.token, vilket syns på rad 267–272.
+Detta gör att känsliga uppgifter inte behöver skrivas direkt i workflow-filerna.
 
 *Hur får imagen sin tagg? Går det att se vilken commit den kommer ifrån?
 
+Memos använder versionsnummer baserade på kalenderdatum, exempelvis 26.10.0, i stället för att använda latest.
+I release.yml hämtas versionsinformationen i jobbet prepare (rad 27–63).
+
+När containerimagen byggs skickas versionsnumret och Git-commitens SHA med som build arguments:
+VERSION – versionsnumret.
+COMMIT – commitens SHA.
+Detta sker i build-push på rad 274–283.
+
+Därefter publiceras imagen med olika taggar i jobbet merge-images (rad 337–349). Taggarna genereras av scripts/release_version.sh.
+På så sätt går det att koppla en byggd image till både en specifik version och den commit som användes när den byggdes.
+
 **1.3: Förklara Dockerfilen**
 *Vilka steg (FROM) finns och vad är syftet med varje steg?
+
+Dockerfilen använder två steg: 
+
+Steg 1 - Backend (rad 1)
+*FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS backend*
+Det första steget använder en go-image baserad på Alpine Linux. Här installeras byggberoenden, Go-moduler laddas ned och applikationens källkod kompileras till en körbar binärfil.
+
+Steg 2 - Monolithic (rad 30)
+*FROM alpine:3.21 AS monolithic*
+Det andra steget är den slutgiltiga imagen. Den använder en mindre alpine-image och innehåller endast det som behövs för att köra applikationen. 
+
+Rad 33–37: Installerar runtime-beroenden och skapar en användare och grupp.
+Rad 40–41: Kopierar den färdiga binärfilen och entrypoint-skriptet från det första steget.
+Rad 44–57: Konfigurerar användare, arbetskatalog, volym, miljövariabler och startkommando.
+
 *Vad följer med i den färdiga imagen och vad lämnas kvar?
+
+Den färdiga imagen innehåller: 
+- Den kompilerade Memos-binärfilen.
+- Entrypoint-scriptet som hanterar uppstart och behörigheter.
+- Alpine Linux som bas.
+- Runtime-beroenden som tzdata, ca-certificates och su-exec.
+- En katalog för applikationens data.
+
+Det som lämnas kvar från byggsteget är bland annat Go-kompilatorn, källkoden, Git och byggberoendena. 
+Detta gör slutimagen mindre och minskar mängden onödiga komponenter som finns i produktionscontainern.
+
 *I vilken ordning kopieras filerna och hur påverkar det byggcachen?
+
+Först så kopieras go.mod och go.sum (rad 8). Därefter laddas Go-beroendena ned (rad 9-10).
+Först efter detta kopieras resten av källkoden med COPY . . på rad 13.
+Ordningen är viktig eftersom Docker kan återanvända tidigare bygglager (cache). Om endast källkoden ändras behöver Docker inte ladda ned alla Go-beroenden igen.
+Om däremot go.mod eller go.sum ändras så måste beroendena laddas ned på nytt.
+
 *Vilken användare startar processen som? Vad innebär det i OKD, där varje podd får ett slumpmässigt UID?
+
+
 
 **1.4: Var slutar CI och var börjar CD?**
 *Vad är skillnaden mellan CI, continuous delivery och continuous deployment?
