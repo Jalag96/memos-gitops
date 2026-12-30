@@ -1,0 +1,102 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memos
+  labels:
+    app: memos
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: memos
+  template:
+    metadata:
+      labels:
+        app: memos
+    spec:
+      containers:
+        - name: memos
+          image: ghcr.io/usememos/memos:26.11.2
+          ports:
+            - name: http
+              containerPort: 5230
+              protocol: TCP
+
+          env:
+            - name: TZ
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: TZ
+
+            - name: MEMOS_DRIVER
+              value: postgres
+
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: POSTGRES_USER
+
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secret
+                  key: POSTGRES_PASSWORD
+
+            - name: MEMOS_DSN
+              value: "postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@memos-database:5432/memos?sslmode=disable"
+
+            - name: MEMOS_PORT
+              value: "5230"
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: 5230
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 5230
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 5230
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+
+          volumeMounts:
+            - name: memos-data
+              mountPath: /var/opt/memos
+
+      volumes:
+        - name: memos-data
+          persistentVolumeClaim:
+            claimName: memos-data

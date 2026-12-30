@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: memos
+  labels:
+    app: memos
+spec:
+  selector:
+    app: memos
+  ports:
+    - name: http
+      port: 80
+      targetPort: 5230
+      protocol: TCP
+  type: ClusterIP
