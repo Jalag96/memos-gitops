@@ -17,4 +17,4 @@ images:
 configMapGenerator:
   - name: app-config
     literals:
-      - TZ=Europe/Stockholm
+      - TZ=Europe/London
