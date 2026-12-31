@@ -251,3 +251,18 @@ Ett separat test med samma UID visade att användaren kunde skapa filer i `/tmp`
 
 **Slutsats:** Imagen behöver anpassas till OKD:s säkerhetsmodell så att den tilldelade användaren kan skriva till den persistenta datavolymen. Testet med UID 10000 är en alternativ kontroll och inte en exakt simulering av OKD:s UID-tilldelning.
 
+**DEL 3**
+
+**3.1**
+Startades Podden om?
+Ja, eftersom ConfigMap-namnet ändrades och därmed Pod-templaten.
+Med en vanlig ConfigMap med fast namn hade vi behövt trigga en rollout manuellt, exempelvis med oc rollout restart, eller använda en annan mekanism för att uppdatera Pod-template.
+
+**3.2**
+
+
+
+
+
+
+
