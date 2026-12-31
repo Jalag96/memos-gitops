@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: memos
+  namespace: student-jacob-lagstrom-lerniastudent-se
+spec:
+  project: student-jacob-lagstrom-lerniastudent-se
+  source:
+    repoURL: https://github.com/Jalag96/memos-gitops.git
+    targetRevision: main
+    path: k8s
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: student-jacob-lagstrom-lerniastudent-se
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
